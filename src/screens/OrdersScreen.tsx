@@ -1,0 +1,264 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { bookLeopardsPacket } from '../services/leopards';
+import { generateAndShareSlipPdf } from '../services/pdfSlip';
+import { fetchWooOrders } from '../services/woocommerce';
+import { AppSettings, SlipData, WooOrder } from '../types';
+
+interface Props {
+  settings: AppSettings;
+  onOpenSettings: () => void;
+}
+
+const STATUS_FILTERS = ['processing', 'pending', 'on-hold', 'completed'] as const;
+
+export function OrdersScreen({ settings, onOpenSettings }: Props) {
+  const [orders, setOrders] = useState<WooOrder[]>([]);
+  const [status, setStatus] = useState<string>('processing');
+  const [loading, setLoading] = useState(false);
+  const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadOrders = useCallback(async () => {
+    if (!settings.wooUrl || !settings.wooConsumerKey || !settings.wooConsumerSecret) {
+      setOrders([]);
+      setError('WooCommerce API is not configured yet.');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await fetchWooOrders(settings, status);
+      setOrders(list);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load orders.');
+    } finally {
+      setLoading(false);
+    }
+  }, [settings, status]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
+
+  function orderToSlipData(order: WooOrder): SlipData {
+    const first = order.shipping?.first_name || order.billing?.first_name || '';
+    const last = order.shipping?.last_name || order.billing?.last_name || '';
+    const address = [
+      order.shipping?.address_1 || order.billing?.address_1,
+      order.shipping?.address_2 || order.billing?.address_2,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const city = order.shipping?.city || order.billing?.city || '';
+    const phone = order.shipping?.phone || order.billing?.phone || '';
+    const isCod = order.payment_method === 'cod';
+    const codAmount = isCod ? Number(order.total || 0) : 0;
+    const itemsSummary = order.line_items
+      .map((item) => `${item.quantity}x ${item.name}`)
+      .join(', ');
+
+    return {
+      orderRef: order.number || String(order.id),
+      consigneeName: `${first} ${last}`.trim() || 'Customer',
+      consigneePhone: phone,
+      consigneeAddress: address,
+      destinationCity: city,
+      codAmount,
+      weightGrams: 500,
+      pieces: 1,
+      shipperName: settings.shipperName,
+      shipperPhone: settings.shipperPhone,
+      shipperAddress: settings.shipperAddress,
+      originCity: settings.originCity,
+      specialInstructions: order.customer_note || undefined,
+      itemsSummary,
+    };
+  }
+
+  async function handleQuickPdf(order: WooOrder) {
+    setBusyOrderId(order.id);
+    try {
+      const slip = orderToSlipData(order);
+      await generateAndShareSlipPdf(slip);
+    } catch (err: any) {
+      Alert.alert('PDF Error', err?.message || 'Could not generate PDF');
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  async function handleBookAndPdf(order: WooOrder) {
+    setBusyOrderId(order.id);
+    try {
+      const slip = orderToSlipData(order);
+      const res = await bookLeopardsPacket(settings, slip);
+      slip.trackingNumber = res.track_number;
+      await generateAndShareSlipPdf(slip);
+      Alert.alert(
+        'Booked & PDF Ready',
+        `Tracking #: ${res.track_number || 'Generated'}`
+      );
+    } catch (err: any) {
+      Alert.alert('Booking Failed', err?.message || 'Could not book with Leopards');
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.filterRow}>
+        {STATUS_FILTERS.map((s) => (
+          <TouchableOpacity
+            key={s}
+            style={[styles.filterChip, status === s && styles.filterChipActive]}
+            onPress={() => setStatus(s)}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                status === s && styles.filterTextActive,
+              ]}
+            >
+              {s.toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {error ? (
+        <View style={styles.emptyBox}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.primaryBtn} onPress={onOpenSettings}>
+            <Text style={styles.primaryBtnText}>Open Settings</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <FlatList
+          data={orders}
+          keyExtractor={(item) => String(item.id)}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={loadOrders} />
+          }
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            !loading ? (
+              <Text style={styles.emptyText}>No {status} orders found.</Text>
+            ) : undefined
+          }
+          renderItem={({ item }) => {
+            const name = `${
+              item.shipping?.first_name || item.billing?.first_name || ''
+            } ${item.shipping?.last_name || item.billing?.last_name || ''}`.trim();
+            const city = item.shipping?.city || item.billing?.city || '-';
+            const phone = item.shipping?.phone || item.billing?.phone || '-';
+            const isBusy = busyOrderId === item.id;
+
+            return (
+              <View style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <Text style={styles.orderNum}>Order #{item.number}</Text>
+                  <Text style={styles.amount}>PKR {item.total}</Text>
+                </View>
+                <Text style={styles.customer}>{name || 'Customer'}</Text>
+                <Text style={styles.meta}>
+                  {city} • {phone}
+                </Text>
+                <Text style={styles.items} numberOfLines={2}>
+                  {item.line_items.map((l) => `${l.quantity}x ${l.name}`).join(', ')}
+                </Text>
+
+                <View style={styles.actions}>
+                  <TouchableOpacity
+                    style={[styles.btn, styles.secondaryBtn]}
+                    disabled={isBusy}
+                    onPress={() => handleQuickPdf(item)}
+                  >
+                    <Text style={styles.secondaryBtnText}>Quick PDF</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.btn, styles.primaryBtn]}
+                    disabled={isBusy}
+                    onPress={() => handleBookAndPdf(item)}
+                  >
+                    {isBusy ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>Book & PDF</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0d1117' },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+    backgroundColor: '#161b22',
+    borderBottomWidth: 1,
+    borderBottomColor: '#30363d',
+  },
+  filterChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#21262d',
+  },
+  filterChipActive: { backgroundColor: '#f59e0b' },
+  filterText: { fontSize: 11, fontWeight: '700', color: '#8b949e' },
+  filterTextActive: { color: '#111' },
+  listContent: { padding: 12, gap: 12 },
+  card: {
+    backgroundColor: '#161b22',
+    borderRadius: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#30363d',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  orderNum: { fontSize: 15, fontWeight: '800', color: '#f0f6fc' },
+  amount: { fontSize: 15, fontWeight: '800', color: '#3fb950' },
+  customer: { fontSize: 14, fontWeight: '600', color: '#e6edf3' },
+  meta: { fontSize: 12, color: '#8b949e', marginTop: 2 },
+  items: { fontSize: 12, color: '#c9d1d9', marginTop: 6 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  btn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtn: { backgroundColor: '#f59e0b', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 },
+  primaryBtnText: { color: '#111', fontWeight: '800', fontSize: 13 },
+  secondaryBtn: { backgroundColor: '#21262d', borderWidth: 1, borderColor: '#30363d' },
+  secondaryBtnText: { color: '#f0f6fc', fontWeight: '700', fontSize: 13 },
+  emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
+  errorText: { textAlign: 'center', color: '#f85149', fontSize: 14 },
+  emptyText: { textAlign: 'center', color: '#8b949e', marginTop: 40, fontSize: 14 },
+});
