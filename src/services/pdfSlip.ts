@@ -21,6 +21,22 @@ export function buildSlipHtml(slip: SlipData): string {
     : 'PKR 0.00';
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(tracking)}`;
   const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${encodeURIComponent(tracking)}&scale=2&height=10&includetext=false`;
+  const shareText = [
+    `LEOPARDS COURIER - OVERNIGHT`,
+    `Tracking #: ${tracking}`,
+    `Order ID: #${slip.orderRef}`,
+    `COD Amount: ${codFormatted}`,
+    `Consignee: ${slip.consigneeName}`,
+    `Contact: ${slip.consigneePhone}`,
+    `Destination: ${slip.destinationCity}`,
+    `Address: ${slip.consigneeAddress}`,
+    slip.itemsSummary ? `Items: ${slip.itemsSummary}` : '',
+    `Shipper: ${slip.shipperName} (${slip.shipperPhone || '-'})`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  const emailUrl = `mailto:?subject=${encodeURIComponent(`Leopards Slip - Order #${slip.orderRef} (${tracking})`)}&body=${encodeURIComponent(shareText)}`;
 
   return `<!DOCTYPE html>
 <html>
@@ -172,6 +188,8 @@ export function buildSlipHtml(slip: SlipData): string {
 <body>
   <div class="no-print">
     <button onclick="window.print()">Print / Save as PDF</button>
+    <button style="background:#25D366;color:#111;" onclick="window.open('${whatsappUrl}','_blank')">Share on WhatsApp</button>
+    <button style="background:#0969da;color:#fff;" onclick="window.location.href='${emailUrl}'">Share via Email</button>
   </div>
   <div class="top-header">
     <div class="brand-box">
