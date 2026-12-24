@@ -37,3 +37,27 @@ export async function saveBookedTracking(
   await AsyncStorage.setItem(BOOKED_TRACKING_KEY, JSON.stringify(map));
   return map;
 }
+
+const PASSWORDS_KEY = '@leopards_account_passwords_v1';
+const DEFAULT_PASSWORDS: Record<string, string> = {
+  admin: 'admin123',
+  user: 'user123',
+};
+
+export async function loadAccountPasswords(): Promise<Record<string, string>> {
+  try {
+    const raw = await AsyncStorage.getItem(PASSWORDS_KEY);
+    return raw ? { ...DEFAULT_PASSWORDS, ...JSON.parse(raw) } : { ...DEFAULT_PASSWORDS };
+  } catch {
+    return { ...DEFAULT_PASSWORDS };
+  }
+}
+
+export async function updateAccountPassword(
+  username: string,
+  newPassword: string
+): Promise<void> {
+  const current = await loadAccountPasswords();
+  current[username.trim().toLowerCase()] = newPassword;
+  await AsyncStorage.setItem(PASSWORDS_KEY, JSON.stringify(current));
+}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { loadAccountPasswords } from '../services/storage';
 
 export type UserRole = 'admin' | 'user';
 
@@ -22,11 +23,20 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [passwords, setPasswords] = useState<Record<string, string>>({
+    admin: 'admin123',
+    user: 'user123',
+  });
+
+  useEffect(() => {
+    loadAccountPasswords().then(setPasswords);
+  }, []);
 
   function handleSubmit() {
     const key = username.trim().toLowerCase();
     const account = ACCOUNTS[key];
-    if (!account || account.password !== password) {
+    const expectedPassword = passwords[key] ?? account?.password;
+    if (!account || expectedPassword !== password) {
       setError('Invalid username or password.');
       return;
     }
@@ -36,7 +46,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
 
   function fillDemo(role: UserRole) {
     setUsername(role);
-    setPassword(role === 'admin' ? 'admin123' : 'user123');
+    setPassword(passwords[role] || (role === 'admin' ? 'admin123' : 'user123'));
     setError('');
   }
 

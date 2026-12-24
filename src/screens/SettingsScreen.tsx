@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -9,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { updateAccountPassword } from '../services/storage';
 import { AppSettings } from '../types';
 
 interface Props {
@@ -19,6 +21,32 @@ interface Props {
 export function SettingsScreen({ settings, onSave }: Props) {
   const [form, setForm] = useState<AppSettings>(settings);
   const [saving, setSaving] = useState(false);
+  const [pwAccount, setPwAccount] = useState<'admin' | 'user'>('admin');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  function notify(title: string, msg: string) {
+    if (Platform.OS === 'web') {
+      window.alert(`${title}\n\n${msg}`);
+    } else {
+      Alert.alert(title, msg);
+    }
+  }
+
+  async function handlePasswordUpdate() {
+    if (!newPassword.trim()) {
+      notify('Error', 'Please enter a new password.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      notify('Error', 'Passwords do not match.');
+      return;
+    }
+    await updateAccountPassword(pwAccount, newPassword);
+    setNewPassword('');
+    setConfirmPassword('');
+    notify('Password Updated', `Password for "${pwAccount}" has been updated.`);
+  }
 
   function update<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -123,6 +151,43 @@ export function SettingsScreen({ settings, onSave }: Props) {
           {saving ? 'Saving...' : 'Save Settings'}
         </Text>
       </TouchableOpacity>
+
+      <Text style={styles.sectionTitle}>Change App Password</Text>
+      <View style={styles.switchRow}>
+        <Text style={styles.label}>Account: {pwAccount.toUpperCase()}</Text>
+        <TouchableOpacity
+          style={styles.toggleBtn}
+          onPress={() => setPwAccount(pwAccount === 'admin' ? 'user' : 'admin')}
+        >
+          <Text style={styles.toggleBtnText}>
+            Switch to {pwAccount === 'admin' ? 'user' : 'admin'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      <Text style={styles.label}>New Password</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Enter new password"
+        placeholderTextColor="#6e7681"
+        secureTextEntry
+        value={newPassword}
+        onChangeText={setNewPassword}
+      />
+      <Text style={styles.label}>Confirm Password</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Confirm new password"
+        placeholderTextColor="#6e7681"
+        secureTextEntry
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+      />
+      <TouchableOpacity
+        style={[styles.saveBtn, { backgroundColor: '#238636', marginTop: 14 }]}
+        onPress={handlePasswordUpdate}
+      >
+        <Text style={[styles.saveBtnText, { color: '#fff' }]}>Update Password</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -161,4 +226,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   saveBtnText: { color: '#111', fontWeight: '800', fontSize: 15 },
+  toggleBtn: {
+    backgroundColor: '#21262d',
+    borderWidth: 1,
+    borderColor: '#30363d',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  toggleBtnText: { color: '#f0f6fc', fontSize: 12, fontWeight: '600' },
 });
