@@ -182,11 +182,41 @@ export function buildSlipHtml(slip: SlipData): string {
 </html>`;
 }
 
+function printHtmlOnWeb(html: string): void {
+  const win = window.open('', '_blank', 'width=800,height=900');
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => {
+      win.print();
+    }, 250);
+    return;
+  }
+
+  // Fallback if popup was blocked: hidden iframe
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.srcdoc = html;
+  iframe.onload = () => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => iframe.remove(), 1000);
+  };
+  document.body.appendChild(iframe);
+}
+
 export async function generateAndShareSlipPdf(slip: SlipData): Promise<string> {
   const html = buildSlipHtml(slip);
 
   if (Platform.OS === 'web') {
-    await Print.printAsync({ html });
+    printHtmlOnWeb(html);
     return 'printed';
   }
 
