@@ -4,9 +4,18 @@ import { AppSettings, LeopardsBookResponse, SlipData } from '../types';
 const PROD_BASE = 'https://merchantapi.leopardscourier.com/api';
 const STAGING_BASE = 'https://merchantapistaging.leopardscourier.com/api';
 
-interface LeopardsCity {
+export interface LeopardsCity {
   id: string | number;
   name: string;
+}
+
+export class CityNotFoundError extends Error {
+  cityName: string;
+  constructor(cityName: string) {
+    super(`City "${cityName}" was not found in Leopards city list.`);
+    this.name = 'CityNotFoundError';
+    this.cityName = cityName;
+  }
 }
 
 const cityCache: Record<string, LeopardsCity[]> = {};
@@ -77,9 +86,33 @@ async function resolveCityId(
     );
 
   if (!partial) {
-    throw new Error(`City "${trimmed}" was not found in Leopards city list.`);
+    throw new CityNotFoundError(trimmed);
   }
   return String(partial.id);
+}
+
+export async function fetchLeopardsCities(
+  settings: AppSettings
+): Promise<LeopardsCity[]> {
+  const apiKey = settings.leopardsApiKey.trim();
+  const apiPassword = settings.leopardsApiPassword.trim();
+  const baseUrl = settings.useStaging ? STAGING_BASE : PROD_BASE;
+  if (!cityCache[baseUrl]) {
+    const res = await postLeopards(`${baseUrl}/getAllCities/format/json/`, {
+      api_key: apiKey,
+      api_password: apiPassword,
+    });
+    const json = (await res.json()) as {
+      status?: number;
+      city_list?: LeopardsCity[];
+      error?: string;
+    };
+    if (!res.ok || json.status === 0 || !Array.isArray(json.city_list)) {
+      throw new Error(json.error || 'Could not fetch Leopards city list.');
+    }
+    cityCache[baseUrl] = json.city_list;
+  }
+  return cityCache[baseUrl];
 }
 
 export async function bookLeopardsPacket(

@@ -3,15 +3,23 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   Platform,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { bookLeopardsPacket } from '../services/leopards';
+import {
+  bookLeopardsPacket,
+  CityNotFoundError,
+  fetchLeopardsCities,
+  LeopardsCity,
+} from '../services/leopards';
 import { generateAndShareSlipPdf } from '../services/pdfSlip';
+import { loadBookedTrackingMap, saveBookedTracking } from '../services/storage';
 import { fetchWooOrders } from '../services/woocommerce';
 import { AppSettings, SlipData, WooOrder } from '../types';
 
@@ -36,6 +44,14 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
   const [loading, setLoading] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bookedMap, setBookedMap] = useState<Record<string, string>>({});
+  const [cityModalOrder, setCityModalOrder] = useState<WooOrder | null>(null);
+  const [cities, setCities] = useState<LeopardsCity[]>([]);
+  const [citySearch, setCitySearch] = useState('');
+
+  useEffect(() => {
+    loadBookedTrackingMap().then(setBookedMap);
+  }, []);
 
   const loadOrders = useCallback(async () => {
     if (!settings.wooUrl || !settings.wooConsumerKey || !settings.wooConsumerSecret) {
@@ -107,19 +123,46 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
     }
   }
 
-  async function handleBookAndPdf(order: WooOrder) {
+  async function handleBookAndPdf(order: WooOrder, overrideCity?: string) {
     setBusyOrderId(order.id);
     try {
       const slip = orderToSlipData(order);
+      if (overrideCity) {
+        slip.destinationCity = overrideCity;
+      }
+
+      const existingTracking = bookedMap[String(order.id)];
+      if (existingTracking) {
+        slip.trackingNumber = existingTracking;
+        await generateAndShareSlipPdf(slip);
+        return;
+      }
+
       const res = await bookLeopardsPacket(settings, slip);
-      slip.trackingNumber = res.track_number;
+      const trackNum = res.track_number || '';
+      if (trackNum) {
+        const updated = await saveBookedTracking(order.id, trackNum);
+        setBookedMap(updated);
+      }
+      slip.trackingNumber = trackNum;
       await generateAndShareSlipPdf(slip);
       showAlert(
         'Booked & PDF Ready',
-        `Tracking #: ${res.track_number || 'Generated'}`
+        `Tracking #: ${trackNum || 'Generated'}`
       );
     } catch (err: any) {
-      showAlert('Booking Failed', err?.message || 'Could not book with Leopards');
+      if (err instanceof CityNotFoundError) {
+        try {
+          const list = await fetchLeopardsCities(settings);
+          setCities(list);
+          setCitySearch('');
+          setCityModalOrder(order);
+        } catch (cityErr: any) {
+          showAlert('City Lookup Failed', cityErr?.message || err.message);
+        }
+      } else {
+        showAlert('Booking Failed', err?.message || 'Could not book with Leopards');
+      }
     } finally {
       setBusyOrderId(null);
     }
@@ -187,6 +230,11 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
                 <Text style={styles.items} numberOfLines={2}>
                   {item.line_items.map((l) => `${l.quantity}x ${l.name}`).join(', ')}
                 </Text>
+                {bookedMap[String(item.id)] ? (
+                  <Text style={styles.cnBadge}>
+                    CN: {bookedMap[String(item.id)]}
+                  </Text>
+                ) : null}
 
                 <View style={styles.actions}>
                   <TouchableOpacity
@@ -204,7 +252,9 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
                     {isBusy ? (
                       <ActivityIndicator color="#fff" size="small" />
                     ) : (
-                      <Text style={styles.primaryBtnText}>Book & PDF</Text>
+                      <Text style={styles.primaryBtnText}>
+                        {bookedMap[String(item.id)] ? 'Reprint PDF' : 'Book & PDF'}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -213,6 +263,56 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
           }}
         />
       )}
+
+      <Modal
+        visible={!!cityModalOrder}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCityModalOrder(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Select Leopards City</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Search city..."
+              placeholderTextColor="#8b949e"
+              value={citySearch}
+              onChangeText={setCitySearch}
+              autoFocus
+            />
+            <FlatList
+              data={cities.filter((c) =>
+                String(c.name || '')
+                  .toLowerCase()
+                  .includes(citySearch.trim().toLowerCase())
+              )}
+              keyExtractor={(c) => String(c.id)}
+              style={styles.modalList}
+              renderItem={({ item: c }) => (
+                <TouchableOpacity
+                  style={styles.cityRow}
+                  onPress={() => {
+                    const target = cityModalOrder;
+                    setCityModalOrder(null);
+                    if (target) {
+                      handleBookAndPdf(target, c.name);
+                    }
+                  }}
+                >
+                  <Text style={styles.cityText}>{c.name}</Text>
+                </TouchableOpacity>
+              )}
+            />
+            <TouchableOpacity
+              style={[styles.btn, styles.secondaryBtn, { flex: 0, marginTop: 10 }]}
+              onPress={() => setCityModalOrder(null)}
+            >
+              <Text style={styles.secondaryBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -270,4 +370,41 @@ const styles = StyleSheet.create({
   emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   errorText: { textAlign: 'center', color: '#f85149', fontSize: 14 },
   emptyText: { textAlign: 'center', color: '#8b949e', marginTop: 40, fontSize: 14 },
+  cnBadge: { fontSize: 12, fontWeight: '700', color: '#3fb950', marginTop: 6 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '80%',
+    backgroundColor: '#161b22',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#30363d',
+  },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#f0f6fc', marginBottom: 10 },
+  modalInput: {
+    backgroundColor: '#0d1117',
+    borderWidth: 1,
+    borderColor: '#30363d',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: '#f0f6fc',
+    marginBottom: 10,
+  },
+  modalList: { maxHeight: 320 },
+  cityRow: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#21262d',
+  },
+  cityText: { color: '#e6edf3', fontSize: 14 },
 });
