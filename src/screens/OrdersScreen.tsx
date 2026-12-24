@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -20,6 +21,14 @@ interface Props {
 }
 
 const STATUS_FILTERS = ['processing', 'pending', 'on-hold', 'completed'] as const;
+
+function showAlert(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}
 
 export function OrdersScreen({ settings, onOpenSettings }: Props) {
   const [orders, setOrders] = useState<WooOrder[]>([]);
@@ -92,7 +101,7 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
       const slip = orderToSlipData(order);
       await generateAndShareSlipPdf(slip);
     } catch (err: any) {
-      Alert.alert('PDF Error', err?.message || 'Could not generate PDF');
+      showAlert('PDF Error', err?.message || 'Could not generate PDF');
     } finally {
       setBusyOrderId(null);
     }
@@ -105,12 +114,12 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
       const res = await bookLeopardsPacket(settings, slip);
       slip.trackingNumber = res.track_number;
       await generateAndShareSlipPdf(slip);
-      Alert.alert(
+      showAlert(
         'Booked & PDF Ready',
         `Tracking #: ${res.track_number || 'Generated'}`
       );
     } catch (err: any) {
-      Alert.alert('Booking Failed', err?.message || 'Could not book with Leopards');
+      showAlert('Booking Failed', err?.message || 'Could not book with Leopards');
     } finally {
       setBusyOrderId(null);
     }
