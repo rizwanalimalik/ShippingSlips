@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { SlipData } from '../types';
@@ -183,6 +184,12 @@ export function buildSlipHtml(slip: SlipData): string {
 
 export async function generateAndShareSlipPdf(slip: SlipData): Promise<string> {
   const html = buildSlipHtml(slip);
+
+  if (Platform.OS === 'web') {
+    await Print.printAsync({ html });
+    return 'printed';
+  }
+
   const { uri } = await Print.printToFileAsync({ html });
 
   const canShare = await Sharing.isAvailableAsync();
