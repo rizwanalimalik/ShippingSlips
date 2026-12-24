@@ -15,11 +15,12 @@ function escapeHtml(value: string | number | undefined): string {
 export function buildSlipHtml(slip: SlipData): string {
   const tracking = slip.trackingNumber || `LOCAL-${slip.orderRef}`;
   const isCod = slip.codAmount > 0;
-  const dateStr = new Date().toLocaleDateString('en-PK', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-  });
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const codFormatted = isCod
+    ? `PKR ${slip.codAmount.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : 'PKR 0.00';
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(tracking)}`;
+  const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${encodeURIComponent(tracking)}&scale=2&height=10&includetext=false`;
 
   return `<!DOCTYPE html>
 <html>
@@ -27,156 +28,191 @@ export function buildSlipHtml(slip: SlipData): string {
   <meta charset="utf-8" />
   <style>
     @page {
-      size: A5 portrait;
-      margin: 12mm;
+      size: A5 landscape;
+      margin: 8mm;
     }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      color: #111;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #000;
       margin: 0;
-      padding: 0;
+      padding: 8px;
+      font-size: 11px;
     }
-    .slip {
-      border: 2px solid #000;
-      padding: 14px;
-    }
-    .header {
+    .top-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #000;
-      padding-bottom: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 6px;
     }
-    .brand {
-      font-size: 20px;
+    .brand-box {
+      width: 28%;
+    }
+    .brand-name {
+      font-size: 24px;
       font-weight: 900;
-      letter-spacing: 0.5px;
+      font-style: italic;
+      letter-spacing: -0.5px;
+      line-height: 1;
     }
     .brand-sub {
-      font-size: 11px;
-      color: #444;
-    }
-    .badge {
-      background: #000;
-      color: #fff;
-      padding: 6px 12px;
-      font-weight: 800;
-      font-size: 14px;
-      border-radius: 4px;
-    }
-    .tracking-box {
-      text-align: center;
-      border: 1.5px dashed #000;
-      padding: 10px;
-      margin-bottom: 12px;
-      background: #fafafa;
-    }
-    .tracking-label {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: #555;
-    }
-    .tracking-num {
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: 2px;
-      margin-top: 2px;
-      font-family: monospace;
-    }
-    .grid {
-      display: flex;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    .box {
-      flex: 1;
-      border: 1px solid #333;
-      padding: 10px;
-    }
-    .box-title {
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-      background: #eee;
-      padding: 3px 6px;
-      margin: -10px -10px 8px -10px;
-      border-bottom: 1px solid #333;
-    }
-    .row {
-      font-size: 12px;
-      margin-bottom: 4px;
-      line-height: 1.35;
-    }
-    .strong {
+      font-size: 9px;
       font-weight: 700;
+      margin-top: 2px;
     }
-    .cod-box {
-      border: 2px solid #000;
-      padding: 10px;
+    .service-box {
+      width: 44%;
+      text-align: center;
+    }
+    .service-title {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+    .service-sub {
+      font-size: 12px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .spacer-box {
+      width: 28%;
+    }
+    table.slip-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1.5px solid #000;
+    }
+    table.slip-table td {
+      border: 1px solid #000;
+      padding: 5px 7px;
+      vertical-align: top;
+    }
+    .cod-cell {
+      width: 15%;
+      text-align: center;
+      vertical-align: middle !important;
+    }
+    .cod-title {
+      font-weight: 800;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+    .cod-amt {
+      font-weight: 900;
+      font-size: 12px;
+      margin-top: 4px;
+    }
+    .info-row {
+      margin-bottom: 3px;
+      line-height: 1.3;
+    }
+    .lbl {
+      font-weight: 700;
+      display: inline-block;
+      min-width: 74px;
+    }
+    .dest-city {
+      font-size: 15px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+    .qr-cell {
+      width: 16%;
+      text-align: center;
+      vertical-align: middle !important;
+    }
+    .qr-title {
+      font-weight: 800;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+    .barcode-cell {
+      width: 31%;
+      text-align: center;
+      vertical-align: middle !important;
+    }
+    .track-spaced {
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      margin-top: 4px;
+    }
+    .footer {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    .cod-amount {
-      font-size: 20px;
-      font-weight: 900;
-    }
-    .meta {
-      font-size: 11px;
-      border-top: 1px solid #ccc;
-      padding-top: 8px;
-      color: #333;
+      font-weight: 800;
+      font-size: 12px;
+      margin-top: 6px;
+      padding: 0 4px;
     }
   </style>
 </head>
 <body>
-  <div class="slip">
-    <div class="header">
-      <div>
-        <div class="brand">LEOPARDS COURIER</div>
-        <div class="brand-sub">Generated: ${escapeHtml(dateStr)} | Order #${escapeHtml(slip.orderRef)}</div>
-      </div>
-      <div class="badge">${isCod ? 'COD' : 'NON-COD'}</div>
+  <div class="top-header">
+    <div class="brand-box">
+      <div class="brand-name">Leopards</div>
+      <div class="brand-sub">There for You</div>
     </div>
-
-    <div class="tracking-box">
-      <div class="tracking-label">Tracking / CN Number</div>
-      <div class="tracking-num">${escapeHtml(tracking)}</div>
+    <div class="service-box">
+      <div class="service-title">OVERNIGHT</div>
+      <div class="service-sub">${isCod ? 'COD PARCEL' : 'NON-COD PARCEL'}</div>
     </div>
+    <div class="spacer-box"></div>
+  </div>
 
-    <div class="grid">
-      <div class="box">
-        <div class="box-title">Consignee (To)</div>
-        <div class="row strong">${escapeHtml(slip.consigneeName)}</div>
-        <div class="row">Phone: ${escapeHtml(slip.consigneePhone)}</div>
-        <div class="row">City: <span class="strong">${escapeHtml(slip.destinationCity)}</span></div>
-        <div class="row">${escapeHtml(slip.consigneeAddress)}</div>
-      </div>
-      <div class="box">
-        <div class="box-title">Shipper (From)</div>
-        <div class="row strong">${escapeHtml(slip.shipperName)}</div>
-        <div class="row">Phone: ${escapeHtml(slip.shipperPhone || '-')}</div>
-        <div class="row">Origin: <span class="strong">${escapeHtml(slip.originCity)}</span></div>
-        <div class="row">${escapeHtml(slip.shipperAddress || '-')}</div>
-      </div>
-    </div>
+  <table class="slip-table">
+    <tr>
+      <td class="cod-cell">
+        <div class="cod-title">COD AMOUNT</div>
+        <div class="cod-amt">${escapeHtml(codFormatted)}</div>
+      </td>
+      <td style="width: 38%;">
+        <div class="info-row"><span class="lbl">Consignee:</span> ${escapeHtml(slip.consigneeName)}</div>
+        <div class="info-row"><span class="lbl">Contact:</span> ${escapeHtml(slip.consigneePhone)}</div>
+        <div class="info-row"><span class="lbl">Destination:</span> <span class="dest-city">${escapeHtml(slip.destinationCity)}</span></div>
+      </td>
+      <td class="qr-cell" rowspan="2">
+        <div class="qr-title">Scan To Track</div>
+        <img src="${qrUrl}" width="92" height="92" alt="QR" />
+      </td>
+      <td class="barcode-cell">
+        <img src="${barcodeUrl}" style="max-width: 100%; height: 42px;" alt="Barcode" />
+        <div class="track-spaced">${escapeHtml(tracking)}</div>
+      </td>
+    </tr>
+    <tr>
+      <td colspan="2">
+        <div class="info-row"><strong>Address:</strong> ${escapeHtml(slip.consigneeAddress)}</div>
+        ${slip.itemsSummary ? `<div class="info-row" style="margin-top:6px;"><strong>Items:</strong> ${escapeHtml(slip.itemsSummary)}</div>` : ''}
+      </td>
+      <td>
+        <div class="info-row"><span class="lbl">Tracking #:</span> <strong>${escapeHtml(tracking)}</strong></div>
+        <div class="info-row"><span class="lbl">Order ID:</span> ${escapeHtml(slip.orderRef)}</div>
+        <div class="info-row"><span class="lbl">Book Date:</span> ${escapeHtml(dateStr)}</div>
+        <div class="info-row"><span class="lbl">Print Date:</span> ${escapeHtml(dateStr)}</div>
+        <div class="info-row"><span class="lbl">Origin City:</span> ${escapeHtml(slip.originCity.toUpperCase())}</div>
+        <div class="info-row"><span class="lbl">Pieces:</span> ${escapeHtml(slip.pieces)} PCS (1/${escapeHtml(slip.pieces)})</div>
+        <div class="info-row"><span class="lbl">Weight:</span> ${escapeHtml(slip.weightGrams)}.00 (g)</div>
+      </td>
+    </tr>
+    <tr>
+      <td colspan="3"><strong>Shipper Name:</strong> ${escapeHtml(slip.shipperName)}</td>
+      <td><strong>Shipper Contact:</strong> ${escapeHtml(slip.shipperPhone || '-')}</td>
+    </tr>
+    <tr>
+      <td colspan="4"><strong>Shipper Address:</strong> ${escapeHtml(slip.shipperAddress || '-')}</td>
+    </tr>
+    <tr>
+      <td colspan="4"><strong>Return Address:</strong> ${escapeHtml(slip.shipperAddress || '-')}</td>
+    </tr>
+    <tr>
+      <td colspan="4"><strong>Special Instruction:</strong> ${escapeHtml(slip.specialInstructions || 'Handle with care')}</td>
+    </tr>
+  </table>
 
-    <div class="cod-box">
-      <div>
-        <div class="row"><span class="strong">Pieces:</span> ${escapeHtml(slip.pieces)} &nbsp;|&nbsp; <span class="strong">Weight:</span> ${escapeHtml(slip.weightGrams)}g</div>
-        ${slip.itemsSummary ? `<div class="row"><span class="strong">Items:</span> ${escapeHtml(slip.itemsSummary)}</div>` : ''}
-      </div>
-      <div class="cod-amount">PKR ${escapeHtml(Math.round(slip.codAmount).toLocaleString())}</div>
-    </div>
-
-    ${
-      slip.specialInstructions
-        ? `<div class="meta"><span class="strong">Instructions:</span> ${escapeHtml(slip.specialInstructions)}</div>`
-        : ''
-    }
+  <div class="footer">
+    <div>www.leopardscourier.com</div>
+    <div>UAN: 111 300 786</div>
   </div>
 </body>
 </html>`;

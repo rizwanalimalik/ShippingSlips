@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Modal,
   Platform,
   RefreshControl,
@@ -168,6 +169,32 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
     }
   }
 
+  function handleShareWhatsApp(order: WooOrder) {
+    const slip = orderToSlipData(order);
+    const tracking = bookedMap[String(order.id)] || `LOCAL-${slip.orderRef}`;
+    const text = [
+      `*LEOPARDS COURIER - OVERNIGHT*`,
+      `*Tracking #:* ${tracking}`,
+      `*Order ID:* #${slip.orderRef}`,
+      `*COD Amount:* PKR ${Math.round(slip.codAmount).toLocaleString()}`,
+      `*Consignee:* ${slip.consigneeName}`,
+      `*Contact:* ${slip.consigneePhone}`,
+      `*Destination:* ${slip.destinationCity}`,
+      `*Address:* ${slip.consigneeAddress}`,
+      slip.itemsSummary ? `*Items:* ${slip.itemsSummary}` : '',
+      `*Shipper:* ${slip.shipperName} (${slip.shipperPhone || '-'})`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (Platform.OS === 'web') {
+      window.open(url, '_blank');
+    } else {
+      Linking.openURL(url);
+    }
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.filterRow}>
@@ -217,7 +244,33 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
             const phone = item.shipping?.phone || item.billing?.phone || '-';
             const isBusy = busyOrderId === item.id;
 
-            return (
+            function handleShareWhatsApp(order: WooOrder) {
+    const slip = orderToSlipData(order);
+    const tracking = bookedMap[String(order.id)] || `LOCAL-${slip.orderRef}`;
+    const text = [
+      `*LEOPARDS COURIER - OVERNIGHT*`,
+      `*Tracking #:* ${tracking}`,
+      `*Order ID:* #${slip.orderRef}`,
+      `*COD Amount:* PKR ${Math.round(slip.codAmount).toLocaleString()}`,
+      `*Consignee:* ${slip.consigneeName}`,
+      `*Contact:* ${slip.consigneePhone}`,
+      `*Destination:* ${slip.destinationCity}`,
+      `*Address:* ${slip.consigneeAddress}`,
+      slip.itemsSummary ? `*Items:* ${slip.itemsSummary}` : '',
+      `*Shipper:* ${slip.shipperName} (${slip.shipperPhone || '-'})`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (Platform.OS === 'web') {
+      window.open(url, '_blank');
+    } else {
+      Linking.openURL(url);
+    }
+  }
+
+  return (
               <View style={styles.card}>
                 <View style={styles.cardHeader}>
                   <Text style={styles.orderNum}>Order #{item.number}</Text>
@@ -243,6 +296,13 @@ export function OrdersScreen({ settings, onOpenSettings }: Props) {
                     onPress={() => handleQuickPdf(item)}
                   >
                     <Text style={styles.secondaryBtnText}>Quick PDF</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.btn, styles.whatsappBtn]}
+                    disabled={isBusy}
+                    onPress={() => handleShareWhatsApp(item)}
+                  >
+                    <Text style={styles.whatsappBtnText}>WhatsApp</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.btn, styles.primaryBtn]}
@@ -367,6 +427,8 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: '#111', fontWeight: '800', fontSize: 13 },
   secondaryBtn: { backgroundColor: '#21262d', borderWidth: 1, borderColor: '#30363d' },
   secondaryBtnText: { color: '#f0f6fc', fontWeight: '700', fontSize: 13 },
+  whatsappBtn: { backgroundColor: '#25D366' },
+  whatsappBtnText: { color: '#111', fontWeight: '800', fontSize: 13 },
   emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   errorText: { textAlign: 'center', color: '#f85149', fontSize: 14 },
   emptyText: { textAlign: 'center', color: '#8b949e', marginTop: 40, fontSize: 14 },
