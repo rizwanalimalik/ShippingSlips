@@ -188,9 +188,9 @@ export function buildSlipHtml(slip: SlipData): string {
 <body>
   <div class="no-print">
     <button onclick="window.print()">Print / Save as PDF</button>
-    <button style="background:#25D366;color:#111;" onclick="window.open('${whatsappUrl}','_blank')">Share on WhatsApp</button>
-    <button style="background:#0969da;color:#fff;" onclick="window.location.href='${emailUrl}'">Share via Email</button>
+    <button style="background:#25D366;color:#111;" onclick="sharePdfFile()">Share PDF File (WhatsApp / Email)</button>
   </div>
+  <div id="slip-sheet">
   <div class="top-header">
     <div class="brand-box">
       <div class="brand-name">Leopards</div>
@@ -257,6 +257,33 @@ export function buildSlipHtml(slip: SlipData): string {
     <div>www.leopardscourier.com</div>
     <div>UAN: 111 300 786</div>
   </div>
+  </div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script>
+    async function sharePdfFile() {
+      const el = document.getElementById('slip-sheet');
+      const fileName = 'Leopards-Slip-${escapeHtml(slip.orderRef)}.pdf';
+      const opt = {
+        margin: 6,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a5', orientation: 'landscape' }
+      };
+      const blob = await html2pdf().set(opt).from(el).outputPdf('blob');
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fileName });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    }
+  </script>
 </body>
 </html>`;
 }
