@@ -226,6 +226,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   saveBtnText: { color: '#111', fontWeight: '800', fontSize: 15 },
+  label: { fontSize: 12, fontWeight: '700', color: '#8b949e', marginTop: 4 },
   toggleBtn: {
     backgroundColor: '#21262d',
     borderWidth: 1,
