@@ -145,9 +145,34 @@ export function buildSlipHtml(slip: SlipData): string {
       margin-top: 6px;
       padding: 0 4px;
     }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+    }
+    .no-print {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      padding: 8px 0 12px 0;
+      border-bottom: 1px dashed #ccc;
+      margin-bottom: 10px;
+    }
+    .no-print button {
+      background: #111;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
+  <div class="no-print">
+    <button onclick="window.print()">Print / Save as PDF</button>
+  </div>
   <div class="top-header">
     <div class="brand-box">
       <div class="brand-name">Leopards</div>
