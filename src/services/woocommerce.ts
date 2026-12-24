@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { AppSettings, WooOrder } from '../types';
 
 function normalizeBaseUrl(url: string): string {
@@ -22,12 +23,23 @@ export async function fetchWooOrders(
     settings.wooConsumerKey.trim()
   )}&consumer_secret=${encodeURIComponent(settings.wooConsumerSecret.trim())}`;
 
-  const response = await fetch(endpoint, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-    },
-  });
+  const response =
+    Platform.OS === 'web'
+      ? await fetch('/api/proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: endpoint,
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+          }),
+        })
+      : await fetch(endpoint, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+          },
+        });
 
   if (!response.ok) {
     const text = await response.text();

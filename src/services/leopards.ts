@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { AppSettings, LeopardsBookResponse, SlipData } from '../types';
 
 const PROD_BASE = 'https://merchantapi.leopardscourier.com/api';
@@ -41,14 +42,29 @@ export async function bookLeopardsPacket(
     custom_data: [],
   };
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+  const response =
+    Platform.OS === 'web'
+      ? await fetch('/api/proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: endpoint,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: payload,
+          }),
+        })
+      : await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
 
   const data = (await response.json()) as LeopardsBookResponse;
 
